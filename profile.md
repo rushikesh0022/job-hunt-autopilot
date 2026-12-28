@@ -1,21 +1,26 @@
 # Job Hunt Profile & Config
 
-Fill in the blank fields once before your first run. Leave a field blank if you do not have it — the agent will omit it cleanly rather than inventing values or inserting `[PLACEHOLDER]` text.
+Fill in the blank fields once before your first run. Leave a field blank if you do not have it — the agent will omit it cleanly (or hold a Gmail draft / mark a form `MANUAL_REQUIRED` when a required field is missing) rather than inventing values or inserting `[PLACEHOLDER]` text.
 
-*(If your Muse runtime mounts this skill read-only in the cloud, copy this file to a Google Doc or Sheet tab and put its URL in `profile_doc_url` below.)*
+*(If your Muse runtime mounts this skill read-only in the cloud, copy this file to a Google Doc or Sheet tab and put its URL in `profile_doc_url` below. **Never commit real personal details to a public GitHub repository** — use `profile.local.md` or `profile_doc_url`.)*
 
 ## Remote Override (Optional)
 - `profile_doc_url`: 
 
-## Personal Facts (Used in Emails & LinkedIn DMs)
+## Personal Facts (Used in Applications, Emails & LinkedIn DMs)
 - `full_name`: 
 - `first_name`: 
 - `email`: 
 - `phone`: 
 - `graduation_year`: 2027
-- `degree_and_college`: 
+- `degree`: 
+- `college`: 
+- `cgpa_or_gpa`: 
 - `location_current`: 
+- `preferred_locations`: Bengaluru, Hyderabad, Chennai
 - `availability`: 
+- `work_authorization`: 
+- `requires_sponsorship`: 
 - `github_url`: 
 - `portfolio_url`: 
 - `linkedin_profile_url`: 
@@ -46,7 +51,16 @@ Fill in the blank fields once before your first run. Leave a field blank if you 
 - `drive_folder_name`: Job Hunt 2027 Resumes
 - `resume_skill_name`: Resume Buidler
 
-## LinkedIn Safety & Outreach Preferences
+## Full-Autopilot, Apollo & Safety Caps
+- `auto_run_scope`: verified_only
+  *(Runs Resume + Auto-Apply + Apollo + Outreach automatically for `pay_status: verified` companies; `unlisted` waits for your opt-in. Set to `all_new` only if you want `unlisted` included too.)*
+- `apollo_credits_allowed`: 0
+  *(Hard zero-credit rule: Apollo People search is discovery-only — never click reveal/enrich/export.)*
+- `max_contacts_per_company`: 2
+- `auto_send_gmail`: true
+- `auto_send_inferred_emails`: false
+  *(Public / already-visible / user-supplied emails auto-send. Single confirmed-pattern guesses stay as Drafts to protect Gmail deliverability; set to `true` only if you accept bounce risk.)*
+- `max_emails_per_day`: 25
 - `linkedin_tier`: free
   *(Set to `premium` only if you have Premium or Sales Navigator and want short connection notes attached.)*
 - `max_linkedin_invites_per_day`: 10

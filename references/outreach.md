@@ -1,36 +1,44 @@
-# Mode: Outreach Prep
+# Mode: Outreach (v2 — Gate-Checked Auto-Send + Safe LinkedIn Invites)
 
-Triggered when the user shares contact email(s) (one or more people per company).
+Consumes contacts discovered by `references/apollo-contacts.md` (0 Apollo credits!) or supplied manually by the user.
 
-## Step 1 — Log Contacts & Pull Verified Context
+## Step 1 — Pre-Checks & Logging
 
-For each supplied contact:
-1. Match the company to the Companies tab (normalized name per `references/sheet-schema.md`). Pull `role`, `resume_link`, and `status`.
-2. Check the `Contacts` tab: if this `email` (or normalized `company` + `contact_name`) already exists and is active/replied/paused, **skip creating duplicate outreach** and report its current state.
-3. Check the Companies tab: if `status` is `COMPANY_FULL` or `CLOSED`, pause and flag instead of drafting outreach.
-4. Derive `contact_name` only from what the user gave or unambiguous verification (never guess a name from a generic inbox like `careers@` or `hr@`).
-5. Create a row in `Contacts` with `reply_status: NONE`.
+For each contact:
+1. Match the company in the Companies tab (`company_normalized` or `domain` per `references/sheet-schema.md`). Pull `role`, `resume_link`, and `status`.
+2. Skip outreach if company `status` is `COMPANY_FULL` or `CLOSED`.
+3. Check the `Contacts` tab: if this `email` (or `company_normalized` + `contact_name`) already exists and is active/replied/paused, **skip duplicate outreach** and report its state.
+4. Check Gmail **Sent** (idempotency — overrides Sheet!): if an outreach email to this `email` is **already in Sent** (e.g., from a timed-out prior run), reconcile `email_draft_status: SENT`, record the real IST `email_date` + `gmail_thread_id`, **SKIP sending**, and run bounce/reply checks.
+5. Derive `contact_name` only from verified sources (Apollo, public page, user). Never guess a name for generic inboxes (`careers@`, `hr@`, `talent@`, `jobs@`).
+6. Create/update the `Contacts` row with `contact_source`, `email_source`, `email_confidence`, and `reply_status: NONE`. If `email_source == NOT_FOUND`, set `email_draft_status: SKIPPED` and go straight to Step 3 (LinkedIn-only).
 
-## Step 2 — Create Tailored Gmail Draft (**NEVER Auto-Send**)
+## Step 2 — Tailored Gmail (**Auto-Send ONLY When ALL 7 Gates Pass**)
 
-1. **Draft only.** Even if the user says `"automate everything"` or `"I'm rushing to class"`, **never** click Send on Gmail.
-2. **Body rules (zero fabricated facts, zero placeholders):**
-   - Use **only** facts present in `profile.md` (no invented latency/RPS/user percentages, no unverified GitHub URLs, no extra tools).
-   - If a field (`github_url`, `portfolio_url`, project metric) is blank in `profile.md`, omit that clause smoothly — **never** write `[INSERT LINK]` or `[Metric]` in the email body.
-   - If `resume_link` is verified Viewer-only, include it clearly. If company status is `SHARE_BLOCKED` (no public Drive link), attach the exported PDF directly and **do not** include the restricted Workspace URL.
-   - Keep it **short (80–130 words)**: subject, 1-line role hook, 1–2 concrete sentences from `profile.md` matching the role, resume link or PDF attachment, polite CTA, sign-off from `profile.md`.
-3. **Subject format:**
-   `Application: <Role> (<Batch>) – <Company>` *(omit `(<Batch>)` if `<Role>` already contains the batch year, e.g., `SDE Intern 2027` → `Application: SDE Intern 2027 – FinGrid`).*
-4. **Generic inbox (`careers@` / `hr@` / `talent@`):** Greet `"Hi <Company> Recruiting Team,"` and skip LinkedIn lookup (`invite_status: SKIPPED`).
-5. Save as a **Gmail Draft**, capture `gmail_thread_id` (and draft ID in `notes` if distinct), set `email_draft_status: DRAFT_READY`, leave `email_date` **blank** (Gmail Sent sync fills it once the user actually hits Send).
+Compose a crisp **80–130 word** email using **only** verified `profile.md` facts:
+- Zero fabricated metrics, URLs, or tools; zero `[INSERT X]` / `<placeholder>` text (omit blank optional fields cleanly).
+- Subject format: `Application: <Role> (<Batch>) – <Company>` *(omit `(<Batch>)` if `<Role>` already contains the batch year, e.g., `SDE Intern 2027` → `Application: SDE Intern 2027 – FinGrid`).*
+- If `resume_link` is verified `Viewer`-only, embed it clearly. If company `status: SHARE_BLOCKED`, attach the local PDF directly and **omit** the restricted Workspace URL.
+- Generic inbox (`careers@`/`hr@`/`talent@`): greet `"Hi <Company> Recruiting Team,"` and skip LinkedIn lookup (`invite_status: SKIPPED`).
+
+### Pre-Send Safety Gates (ALL 7 Must Hold to Auto-Send)
+1. `auto_send_gmail: true` in `profile.md`.
+2. `email_source` is `VERIFIED_PUBLIC`, `APOLLO_ALREADY_VISIBLE`, or `USER_SUPPLIED` *(if `PATTERN_INFERRED`, **hold as `DRAFT_READY`** unless user explicitly set `auto_send_inferred_emails: true` — never spray permutations!)*.
+3. `profile.md` identity fields (`full_name` and `email`) are **non-empty**.
+4. Zero `[INSERT]`/`<placeholder>` tokens in subject or body, and zero unverified claims.
+5. Verified `Viewer`-only `resume_link` is present **OR** the tailored PDF is attached (`SHARE_BLOCKED`).
+6. Gmail **Sent** idempotency confirmed 0 prior outreach emails to this address, company is not `COMPANY_FULL`/`CLOSED`, and `reply_status` is not `REPLIED`/`PAUSED_COMPANY`.
+7. Today's sent email count is `< max_emails_per_day` (default **`25`**).
+
+- **ALL 7 pass:** Send the email, verify it appears in Gmail **Sent**, record `gmail_thread_id`, `email_draft_status: SENT`, `email_date: YYYY-MM-DD` (IST).
+- **ANY gate fails:** Save as **Gmail Draft ONLY** (`email_draft_status: DRAFT_READY`, leave `email_date` blank, record `gmail_thread_id`, and log the exact failed gate in `notes` — e.g., `Held as draft: profile.md full_name/email blank` or `PATTERN_INFERRED — verify before sending`).
 
 ### Email Template Shape (Adapt Naturally — Omit Blank Fields)
 ```text
-Subject: Application: <Role> (2027 Batch) – <Company>
+Subject: Application: <Role> (<Batch>) – <Company>
 
 Hi <First Name or Company Recruiting Team>,
 
-I'm a 2027-batch <degree/branch if known> student reaching out regarding the <Role> opening at <Company>.
+I'm a 2027-batch <degree if known> student reaching out regarding the <Role> opening at <Company>.
 
 <1–2 honest sentences referencing real skills/project from profile.md relevant to the role — zero invented metrics.>
 
@@ -46,28 +54,23 @@ Best regards,
 
 ## Step 3 — LinkedIn Search & Safe Invite Matching
 
-Skip for generic inboxes (`careers@`, `hr@`, `talent@`, `jobs@`). For named individuals:
+Skip for generic inboxes (`careers@`, `hr@`, `talent@`, `jobs@` → `invite_status: SKIPPED`). For named individuals:
 
 1. Search Google: `"<contact_name>" "<company>" LinkedIn` (add city if helpful).
-2. Check **ambiguity gate** — auto-send is permitted **ONLY** when **ALL** hold:
-   - Single clearly matching profile on LinkedIn (`linkedin.com/in/...`).
+2. **Ambiguity gate** — auto-send invite **ONLY** when **ALL** hold:
+   - Single clearly matching `linkedin.com/in/...` profile.
    - Exact/near-exact name match.
-   - Current company matches normalized `<company>`.
-   - Plausible role (engineering/recruiting/founding/hiring — not an unrelated past intern).
-   - Contact is **not** inside an active `invite_cooldown_until` window.
-3. **If ambiguous (≥2 plausible matches) or no clear match:**
-   - **Invite NEITHER.** Do not guess; do not invite both.
-   - Record up to 3 candidate URLs in `linkedin_url` / `notes`, set `invite_status: NEEDS_REVIEW`, and list them side-by-side (Name | Title | Location | URL) in chat for the user to pick.
-4. **If unambiguous match passes:**
-   - Check today's sent LinkedIn invites against `max_linkedin_invites_per_day` (default **10/day**).
-   - If cap reached: set `invite_status: QUEUED` (next morning's run drains it).
-   - If under cap:
-     - When `linkedin_tier: free` (default): send a **blank connection invite** (preserves Free monthly note caps; personalized message goes in the post-accept DM).
-     - When `linkedin_tier: premium`: attach a crisp 1–2 sentence note referencing `<Role>` and the email sent/drafted (zero fabricated facts).
-     - Verify the invite transitioned to Pending, then write `linkedin_url`, `invite_status: SENT`, `invite_sent_date: YYYY-MM-DD`.
-   - If LinkedIn shows a login prompt, CAPTCHA, weekly-limit warning, or restriction banner: **stop LinkedIn actions immediately**, leave remaining contacts `QUEUED`, and report the warning at the top of chat.
+   - Current company matches normalized `<company>` (or `domain`).
+   - Plausible role (engineering/recruiting/founding/hiring).
+   - Not inside an active `invite_cooldown_until` window.
+3. **Ambiguous (≥2 plausible matches) or no clear match:** **Invite NEITHER.** Store up to 3 candidate URLs in `linkedin_url` / `notes`, set `invite_status: NEEDS_REVIEW`, list side-by-side (Name | Title | Location | URL) in chat.
+4. **Unambiguous match:**
+   - Check today's count vs `max_linkedin_invites_per_day` (default **`10/day`**). If reached → `invite_status: QUEUED`.
+   - When `linkedin_tier: free` (default): send a **blank connection invite** (preserves Free monthly note caps; personalized pitch goes in post-accept DM).
+   - When `linkedin_tier: premium`: attach a crisp 1–2 sentence note (zero fabricated facts).
+   - Verify Pending state, then save `linkedin_url`, `invite_status: SENT`, `invite_sent_date: YYYY-MM-DD`.
+   - On LinkedIn login/CAPTCHA/weekly-limit/restriction warning: **stop LinkedIn actions immediately**, leave remaining `QUEUED`, and report blocker first in chat.
 
-## Step 4 — Report in Chat
+## Step 4 — Digest Summary Fields
 
-List per contact: **Company | Contact | Email Draft Status (+ attachment/link note) | LinkedIn Status (`SENT` / `QUEUED` / `NEEDS_REVIEW` + candidate URLs) | Missing Optional Profile Upgrades** *(listed outside the email body only)*.
-Remind the user: *"Open Gmail Drafts to review and hit Send — I'll detect the real sent date automatically on the next run."*
+Report per contact: **Company | Contact | Email (`SENT` / `DRAFT_READY` + reason / `SKIPPED`) | `email_source` | LinkedIn (`SENT` / `QUEUED` / `NEEDS_REVIEW` + candidate URLs / `SKIPPED`) | Missing Optional Profile Upgrades** *(outside email body)*.
